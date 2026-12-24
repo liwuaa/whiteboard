@@ -1,3 +1,24 @@
+/**
+ * 本地配置存储接口。
+ * 与 localStorage 类似，但数据保存在本地文件中；
+ * 值可以是字符串，也可以是可 JSON 序列化的对象（直接存入配置 JSON，避免二次转义）。
+ */
+interface LocalConfigStorage {
+	/** 读取配置项，不存在时返回空字符串；旧数据可能是 JSON 字符串，新数据可能是对象 */
+	getItem(key: string): any
+	/** 异步合并写入（先写临时文件再原子替换） */
+	setItem(key: string, value: any): boolean
+	/** 同步原子写入，用于退出、隐藏等场景 */
+	setItemSync?(key: string, value: any): boolean
+	/** 取消待执行的异步写入，并把未保存的修改同步原子落盘 */
+	flushSync?(): boolean
+	getAll(): Record<string, any> | null
+	removeItem(key: string): boolean
+	clear(): boolean
+	setStoragePath?(path: string): void
+	getStoragePath?(): string
+}
+
 interface OpenFileOption {
 	title?: string
 	defaultPath?: string
@@ -24,7 +45,7 @@ interface Window {
 		 * 本地配置存储接口，用于持久化存储本地配置信息
 		 * 类似于 localStorage，但数据存储在本地文件系统中
 		 */
-		localConfig: Storage
+		localConfig: LocalConfigStorage
 		/**
 		 * 打开一个文件，并返回File对象
 		 * @param options 参数
