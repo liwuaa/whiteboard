@@ -1,6 +1,6 @@
 import { getAssetUrlsByImport } from '@tldraw/assets/imports.vite'
 import mime from 'mime/lite'
-import { useLayoutEffect, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import {
 	type TldrawProps,
 	type TLAsset,
@@ -12,8 +12,12 @@ import {
 	DefaultSpinner,
 	getSnapshot,
 	loadSnapshot,
+	react,
 	Tldraw,
+	type TLComponents,
 } from 'tldraw'
+import { DefaultMinimap } from './minimap/DefaultMinimap'
+import { setMinimapRenderPaused } from './minimap/MinimapManager'
 import 'tldraw/tldraw.css'
 
 /**
@@ -164,6 +168,14 @@ if (window.utools) {
 	}
 }
 
+// 使用可暂停重绘的缩略图替换默认缩略图（其余交互、样式与官方实现一致）
+const tldrawComponents: TLComponents = {
+	Minimap: DefaultMinimap,
+}
+
+// 相机移动时加在 .tl-container 上的标记类，用于拖动期间的降级样式
+const CAMERA_MOVING_CLASS = 'wb-camera-moving'
+
 const App = () => {
 	const [store] = useState(() =>
 		createTLStore({ assets: window.utools ? assetStore : undefined }),
@@ -173,11 +185,9 @@ const App = () => {
 		status: 'loading',
 	})
 
-	const tldrawProps: TldrawProps = {
-		store,
-		assetUrls,
-		inferDarkMode: true,
-		overrides: {
+	// 保持 overrides 引用稳定，避免重复创建
+	const overrides = useMemo<TldrawProps['overrides']>(
+		() => ({
 			actions: (editor, actions, helper) => {
 				helper.insertMedia = async () => {
 					const _files = await window.preload.openFiles({
@@ -227,8 +237,29 @@ const App = () => {
 
 				return actions
 			},
+		}),
+		[],
+	)
+
+	// 监听相机状态：移动期间给容器加上标记类（触发降级样式）并暂停缩略图重绘，
+	// 停止移动后（tldraw 默认在最后一次相机变化约 64ms 后判定为 idle）立即恢复。
+	const handleMount = useMemo<NonNullable<TldrawProps['onMount']>>(
+		() => (editor) => {
+			const container = editor.getContainer()
+			const stop = react('whiteboard camera moving', () => {
+				const isMoving = editor.getCameraState() === 'moving'
+				container.classList.toggle(CAMERA_MOVING_CLASS, isMoving)
+				setMinimapRenderPaused(isMoving)
+			})
+			return () => {
+				stop()
+				container.classList.remove(CAMERA_MOVING_CLASS)
+				// 卸载时恢复缩略图重绘，避免全局暂停标记残留
+				setMinimapRenderPaused(false)
+			}
 		},
-	}
+		[],
+	)
 
 	useLayoutEffect(() => {
 		setLoadingState({ status: 'loading' })
@@ -369,7 +400,16 @@ const App = () => {
 		return <ErrorScreen>{loadingState.error}</ErrorScreen>
 	}
 
-	return <Tldraw {...tldrawProps} />
+	return (
+		<Tldraw
+			store={store}
+			assetUrls={assetUrls}
+			inferDarkMode
+			overrides={overrides}
+			components={tldrawComponents}
+			onMount={handleMount}
+		/>
+	)
 }
 
 export default App

@@ -5,3 +5,24 @@ body,
 #root {
 	height: 100%;
 }
+
+/* ---- 平移拖动性能优化 ---- */
+
+/*
+ * GPU 合成层提示：tldraw 通过修改 .tl-html-layer 的 transform 来平移/缩放画布，
+ * 提示浏览器把图形层和覆盖层（选框、控制点等）提升为独立合成层，
+ * 平移时尽量只做合成位移而不重新绘制整个画布。
+ * 只作用于这两层容器，不会给每个图形单独创建合成层。
+ */
+.tl-canvas .tl-html-layer {
+	will-change: transform;
+}
+
+/*
+ * 拖动期降级：相机移动期间临时关闭文字描边阴影（text-shadow），减少重绘开销。
+ * tldraw 会把 --tl-text-outline 以内联样式写在容器上，所以这里需要 !important 才能覆盖；
+ * 停止移动后移除标记类，文字描边立即恢复原样。
+ */
+.tl-container.wb-camera-moving {
+	--tl-text-outline: none !important;
+}
