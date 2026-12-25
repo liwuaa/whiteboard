@@ -18,6 +18,7 @@ import {
 } from 'tldraw'
 import { DefaultMinimap } from './minimap/DefaultMinimap'
 import { setMinimapRenderPaused } from './minimap/MinimapManager'
+import { installPasteOffset } from './pasteOffset'
 import 'tldraw/tldraw.css'
 
 /**
@@ -246,6 +247,8 @@ const App = () => {
 	const handleMount = useMemo<NonNullable<TldrawProps['onMount']>>(
 		() => (editor) => {
 			const container = editor.getContainer()
+			// 键盘粘贴落回原位置时加一点偏移，避免与原内容完全重叠
+			const uninstallPasteOffset = installPasteOffset(editor)
 			const stop = react('whiteboard camera moving', () => {
 				const isMoving = editor.getCameraState() === 'moving'
 				container.classList.toggle(CAMERA_MOVING_CLASS, isMoving)
@@ -256,6 +259,7 @@ const App = () => {
 				container.classList.remove(CAMERA_MOVING_CLASS)
 				// 卸载时恢复缩略图重绘，避免全局暂停标记残留
 				setMinimapRenderPaused(false)
+				uninstallPasteOffset()
 			}
 		},
 		[],
